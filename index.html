@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>コミカネ - 個人収支管理</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+</head>
+<body class="bg-gray-50 text-gray-800 dark:bg-gray-900 dark:text-gray-100 min-h-screen pb-20">
+<script>
+  const SUPABASE_URL = "https://clliuhgnsetiqdtvtknp.supabase.co";
+  const SUPABASE_KEY = "ここにさっきコピーしたsb_publishable_から始まる文字を貼り付け";
+</script>
+  <header class="bg-indigo-600 dark:bg-indigo-900 text-white p-4 shadow sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto flex justify-between items-center">
+      <h1 class="text-xl font-bold">💰 コミカネ</h1>
+      <div class="flex gap-2">
+        <button onclick="toggleDarkMode()" class="px-3 py-1 rounded bg-white/20 text-sm">🌓 テーマ</button>
+        <button id="logoutBtn" onclick="logout()" class="hidden px-3 py-1 rounded bg-red-500 text-sm">ログアウト</button>
+      </div>
+    </div>
+  </header>
+  <div id="authSection" class="max-w-md mx-auto mt-12 p-6 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
+    <h2 class="text-lg font-bold mb-4 text-center">ログイン / 新規登録</h2>
+    <input id="email" type="email" placeholder="メールアドレス" class="w-full p-3 mb-3 border rounded-lg dark:bg-gray-700" />
+    <input id="password" type="password" placeholder="パスワード（6文字以上）" class="w-full p-3 mb-4 border rounded-lg dark:bg-gray-700" />
+    <div class="flex gap-2">
+      <button onclick="signIn()" class="flex-1 bg-indigo-600 text-white py-2.5 rounded-lg font-bold">ログイン</button>
+      <button onclick="signUp()" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-lg font-bold">新規登録</button>
+    </div>
+    <p id="authMsg" class="text-sm text-red-500 mt-3 text-center"></p>
+  </div>
+  <main id="appSection" class="hidden max-w-5xl mx-auto p-4 space-y-6">
+    <section class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow">
+      <div class="flex justify-between items-center mb-4">
+        <input id="monthFilter" type="month" onchange="renderAll()" class="p-2 border rounded-lg dark:bg-gray-700 font-bold" />
+        <div class="flex gap-2">
+          <button onclick="exportCSV()" class="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 rounded-lg text-xs font-bold">📥 CSV出力</button>
+          <label class="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 rounded-lg text-xs font-bold cursor-pointer">📤 CSV読込<input type="file" accept=".csv" onchange="importCSV(event)" class="hidden" /></label>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3 text-center">
+        <div class="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/30"><div class="text-xs text-gray-500">総収入</div><div id="totalIncome" class="text-lg font-bold text-blue-600">¥0</div></div>
+        <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-900/30"><div class="text-xs text-gray-500">総支出</div><div id="totalExpense" class="text-lg font-bold text-rose-600">¥0</div></div>
+        <div class="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/30"><div class="text-xs text-gray-500">差額</div><div id="totalBalance" class="text-lg font-bold text-emerald-600">¥0</div></div>
+      </div>
+      <div id="paymentSummary" class="mt-4 pt-3 border-t dark:border-gray-700 flex flex-wrap gap-2 text-xs"></div>
+    </section>
+    <nav class="flex bg-white dark:bg-gray-800 rounded-xl p-1 shadow">
+      <button onclick="switchTab('input')" id="tab-input" class="flex-1 py-2 rounded-lg font-bold text-sm bg-indigo-600 text-white">✏️ 入力・一覧</button>
+      <button onclick="switchTab('chart')" id="tab-chart" class="flex-1 py-2 rounded-lg font-bold text-sm">📊 グラフ</button>
+      <button onclick="switchTab('calendar')" id="tab-calendar" class="flex-1 py-2 rounded-lg font-bold text-sm">📅 カレンダー</button>
+    </nav>
+    <div id="view-input" class="grid md:grid-cols-2 gap-6">
+      <section class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow space-y-3 h-fit">
+        <div class="flex justify-between items-center"><h3 class="font-bold">収支を登録</h3><button onclick="saveAsTemplate()" class="text-xs text-indigo-600 underline">＋ テンプレ保存</button></div>
+        <div id="templateList" class="flex flex-wrap gap-1.5"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="inType" class="p-2.5 border rounded-lg dark:bg-gray-700 font-bold"><option value="expense">支出（マイナス）</option><option value="income">収入（プラス）</option></select>
+          <input id="inDate" type="date" class="p-2.5 border rounded-lg dark:bg-gray-700" />
+        </div>
+        <input id="inAmount" type="number" placeholder="金額（円）" class="w-full p-2.5 border rounded-lg dark:bg-gray-700 text-lg font-bold" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="inCategory" list="catOptions" placeholder="カテゴリ（食費など）" class="p-2.5 border rounded-lg dark:bg-gray-700" />
+          <datalist id="catOptions"><option value="食費"><option value="日用品"><option value="交通費"><option value="趣味・娯楽"><option value="固定費"><option value="給料"></datalist>
+          <input id="inPayment" list="payOptions" placeholder="決済方法（現金など）" class="p-2.5 border rounded-lg dark:bg-gray-700" />
+          <datalist id="payOptions"><option value="現金"><option value="クレジットカード"><option value="電子マネー・QR"><option value="銀行口座"></datalist>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="inTag" type="text" placeholder="タグ（任意）" class="p-2.5 border rounded-lg dark:bg-gray-700" />
+          <input id="inMemo" type="text" placeholder="メモ（任意）" class="p-2.5 border rounded-lg dark:bg-gray-700" />
+        </div>
+        <button onclick="addTransaction()" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-bold shadow">登録する</button>
+      </section>
+      <section class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow space-y-3">
+        <div class="flex justify-between items-center"><h3 class="font-bold">明細一覧</h3><span id="filteredTotal" class="text-xs font-bold text-indigo-600"></span></div>
+        <input id="searchInput" type="text" oninput="renderList()" placeholder="🔍 キーワードで絞り込み..." class="w-full p-2 border rounded-lg text-sm dark:bg-gray-700" />
+        <div id="txList" class="space-y-2 max-h-[500px] overflow-y-auto"></div>
+      </section>
+    </div>
+    <div id="view-chart" class="hidden grid md:grid-cols-2 gap-6">
+      <section class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><h3 class="font-bold mb-3 text-center">カテゴリ別 支出割合</h3><canvas id="pieChart"></canvas></section>
+      <section class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><h3 class="font-bold mb-3 text-center">月別 収支推移</h3><canvas id="barChart"></canvas></section>
+    </div>
+    <div id="view-calendar" class="hidden bg-white dark:bg-gray-800 p-4 rounded-xl shadow">
+      <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold mb-2 text-gray-500"><div class="text-rose-500">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-blue-500">土</div></div>
+      <div id="calendarGrid" class="grid grid-cols-7 gap-1"></div>
+      <div id="calendarDetail" class="mt-4 pt-3 border-t dark:border-gray-700 text-sm"></div>
+    </div>
+  </main>
+<script>
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  let currentUser = null, allTransactions = [], pieChartInstance = null, barChartInstance = null;
+  const today = new Date();
+  document.getElementById('inDate').value = today.toISOString().split('T')[0];
+  document.getElementById('monthFilter').value = today.toISOString().slice(0, 7);
+  if (localStorage.getItem('dark') === 'true') document.documentElement.classList.add('dark');
+  function toggleDarkMode() { document.documentElement.classList.toggle('dark'); localStorage.setItem('dark', document.documentElement.classList.contains('dark')); }
+  sb.auth.onAuthStateChange((e, s) => {
+    currentUser = s?.user || null;
+    document.getElementById('authSection').classList.toggle('hidden', !!currentUser);
+    document.getElementById('appSection').classList.toggle('hidden', !currentUser);
+    document.getElementById('logoutBtn').classList.toggle('hidden', !currentUser);
+    if (currentUser) { loadTemplates(); fetchTransactions(); }
+  });
+  async function signUp() {
+    const { error } = await sb.auth.signUp({ email: document.getElementById('email').value, password: document.getElementById('password').value });
+    document.getElementById('authMsg').textContent = error ? error.message : '登録完了！そのままログインを押してください。';
+  }
+  async function signIn() {
+    const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('email').value, password: document.getElementById('password').value });
+    if (error) document.getElementById('authMsg').textContent = error.message;
+  }
+  async function logout() { await sb.auth.signOut(); }
+  async function fetchTransactions() {
+    const { data, error } = await sb.from('transactions').select('*').order('date', { ascending: false });
+    if (!error) { allTransactions = data || []; renderAll(); }
+  }
+  async function addTransaction() {
+    const amount = parseInt(document.getElementById('inAmount').value);
+    if (!amount) return alert('金額を入力してください');
+    const { error } = await sb.from('transactions').insert([{
+      user_id: currentUser.id, date: document.getElementById('inDate').value, type: document.getElementById('inType').value,
+      amount, category: document.getElementById('inCategory').value || '未分類', payment_method: document.getElementById('inPayment').value || '現金',
+      tag: document.getElementById('inTag').value, memo: document.getElementById('inMemo').value
+    }]);
+    if (error) return alert(error.message);
+    document.getElementById('inAmount').value = ''; document.getElementById('inMemo').value = ''; fetchTransactions();
+  }
+  async function deleteTx(id) { if (confirm('削除しますか？')) { await sb.from('transactions').delete().eq('id', id); fetchTransactions(); } }
+  function saveAsTemplate() {
+    const tpls = JSON.parse(localStorage.getItem('txTemplates') || '[]');
+    tpls.push({ type: document.getElementById('inType').value, amount: document.getElementById('inAmount').value, category: document.getElementById('inCategory').value, payment: document.getElementById('inPayment').value, tag: document.getElementById('inTag').value, memo: document.getElementById('inMemo').value });
+    localStorage.setItem('txTemplates', JSON.stringify(tpls)); loadTemplates();
+  }
+  function loadTemplates() {
+    const tpls = JSON.parse(localStorage.getItem('txTemplates') || '[]');
+    document.getElementById('templateList').innerHTML = tpls.map((t, i) => `<span class="inline-flex items-center bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-200 text-xs px-2 py-1 rounded-full"><button onclick="applyTemplate(${i})">${t.category||'項目'} ${t.amount?'¥'+t.amount:''}</button><button onclick="removeTemplate(${i})" class="ml-1.5 text-gray-400">×</button></span>`).join('');
+  }
+  function applyTemplate(i) {
+    const t = JSON.parse(localStorage.getItem('txTemplates') || '[]')[i]; if (!t) return;
+    ['Type','Amount','Category','Payment','Tag','Memo'].forEach(k => document.getElementById('in'+k).value = t[k.toLowerCase()]);
+  }
+  function removeTemplate(i) { const tpls = JSON.parse(localStorage.getItem('txTemplates') || '[]'); tpls.splice(i, 1); localStorage.setItem('txTemplates', JSON.stringify(tpls)); loadTemplates(); }
+  function renderAll() {
+    const month = document.getElementById('monthFilter').value, monthTx = allTransactions.filter(t => t.date.startsWith(month));
+    let inc = 0, exp = 0, payMap = {};
+    allTransactions.forEach(t => { const pm = t.payment_method || '現金'; payMap[pm] = (payMap[pm] || 0) + (t.type === 'income' ? t.amount : -t.amount); });
+    monthTx.forEach(t => { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+    document.getElementById('totalIncome').textContent = '¥' + inc.toLocaleString();
+    document.getElementById('totalExpense').textContent = '¥' + exp.toLocaleString();
+    document.getElementById('totalBalance').textContent = '¥' + (inc - exp).toLocaleString();
+    document.getElementById('paymentSummary').innerHTML = Object.entries(payMap).map(([k, v]) => `<span class="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700">${k}: <b>¥${v.toLocaleString()}</b></span>`).join('');
+    renderList(); renderCharts(monthTx); renderCalendar(month, monthTx);
+  }
+  function renderList() {
+    const month = document.getElementById('monthFilter').value, kw = document.getElementById('searchInput').value.toLowerCase();
+    const filtered = allTransactions.filter(t => t.date.startsWith(month) && (!kw || [t.category, t.payment_method, t.tag, t.memo].some(v => (v||'').toLowerCase().includes(kw))));
+    document.getElementById('filteredTotal').textContent = `表示合計: ¥${filtered.reduce((a, t) => a + (t.type==='income'?t.amount:-t.amount), 0).toLocaleString()}`;
+    document.getElementById('txList').innerHTML = filtered.map(t => `<div class="flex justify-between items-center p-2.5 border dark:border-gray-700 rounded-lg"><div><div class="text-xs text-gray-400">${t.date} ・ ${t.payment_method||''} ${t.tag?'#'+t.tag:''}</div><div class="font-bold text-sm">${t.category} <span class="font-normal text-xs text-gray-500">${t.memo||''}</span></div></div><div class="flex items-center gap-3"><span class="font-bold ${t.type==='income'?'text-blue-600':'text-rose-600'}">${t.type==='income'?'+':'-'}¥${t.amount.toLocaleString()}</span><button onclick="deleteTx('${t.id}')" class="text-gray-400 text-xs">削除</button></div></div>`).join('') || 'データなし';
+  }
+  function renderCharts(monthTx) {
+    const catMap = {}; monthTx.filter(t => t.type==='expense').forEach(t => catMap[t.category] = (catMap[t.category]||0) + t.amount);
+    if (pieChartInstance) pieChartInstance.destroy();
+    pieChartInstance = new Chart(document.getElementById('pieChart'), { type: 'doughnut', data: { labels: Object.keys(catMap), datasets: [{ data: Object.values(catMap), backgroundColor: ['#6366f1','#f43f5e','#10b981','#f59e0b','#3b82f6','#8b5cf6'] }] } });
+    const months = [...new Set(allTransactions.map(t => t.date.slice(0, 7)))].sort().slice(-6);
+    if (barChartInstance) barChartInstance.destroy();
+    barChartInstance = new Chart(document.getElementById('barChart'), { type: 'bar', data: { labels: months, datasets: [{ label: '収入', data: months.map(m => allTransactions.filter(t => t.date.startsWith(m)&&t.type==='income').reduce((a,b)=>a+b.amount,0)), backgroundColor: '#3b82f6' }, { label: '支出', data: months.map(m => allTransactions.filter(t => t.date.startsWith(m)&&t.type==='expense').reduce((a,b)=>a+b.amount,0)), backgroundColor: '#f43f5e' }] } });
+  }
+  function renderCalendar(month, monthTx) {
+    const [y, m] = month.split('-').map(Number), firstDay = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate();
+    let html = '<div></div>'.repeat(firstDay);
+    for (let d = 1; d <= days; d++) {
+      const ds = `${month}-${String(d).padStart(2, '0')}`, exp = monthTx.filter(t => t.date===ds && t.type==='expense').reduce((a,b)=>a+b.amount,0);
+      html += `<button onclick="showDayDetail('${ds}')" class="p-1.5 border dark:border-gray-700 rounded min-h-[50px] flex flex-col justify-between items-center"><span class="text-xs font-bold">${d}</span>${exp>0?`<span class="text-[10px] text-rose-500 font-bold">-¥${exp.toLocaleString()}</span>`:''}</button>`;
+    }
+    document.getElementById('calendarGrid').innerHTML = html;
+  }
+  function showDayDetail(ds) {
+    const list = allTransactions.filter(t => t.date === ds);
+    document.getElementById('calendarDetail').innerHTML = `<h4 class="font-bold mb-2">${ds}</h4>` + (list.map(t => `<div class="py-1 flex justify-between"><span>${t.category} (${t.memo||'-'})</span><span>${t.type==='income'?'+':'-'}¥${t.amount.toLocaleString()}</span></div>`).join('') || '記録なし');
+  }
+  function switchTab(tab) {
+    ['input','chart','calendar'].forEach(t => {
+      document.getElementById('view-'+t).classList.toggle('hidden', t !== tab);
+      document.getElementById('tab-'+t).className = t===tab ? 'flex-1 py-2 rounded-lg font-bold text-sm bg-indigo-600 text-white' : 'flex-1 py-2 rounded-lg font-bold text-sm';
+    });
+  }
+  function exportCSV() {
+    const rows = allTransactions.map(t => `${t.date},${t.type},${t.amount},"${t.category}","${t.payment_method||''}","${t.tag||''}","${t.memo||''}"`).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFFdate,type,amount,category,payment_method,tag,memo\n' + rows], { type: 'text/csv;charset=utf-8;' })); a.download = 'komikane.csv'; a.click();
+  }
+  function importCSV(e) {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = async (ev) => {
+      const rows = ev.target.result.split('\n').slice(1).filter(l => l.trim()).map(l => { const c = l.split(',').map(s => s.replace(/^"|"$/g, '')); return { user_id: currentUser.id, date: c[0], type: c[1], amount: parseInt(c[2]), category: c[3], payment_method: c[4], tag: c[5], memo: c[6] }; });
+      await sb.from('transactions').insert(rows); alert(rows.length + '件読み込みました'); fetchTransactions();
+    };
