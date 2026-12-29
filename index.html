@@ -13,8 +13,8 @@
 </head>
 <body class="bg-gray-50 text-gray-800 dark:bg-gray-900 dark:text-gray-100 min-h-screen pb-20">
 <script>
-  const SUPABASE_URL = "https://supabase.co";
-  const SUPABASE_KEY = "ここにさっきコピーしたsb_publishable_から始まる文字を貼り付け";
+  const SUPABASE_URL = "https://" + "clliuhgnsetiqdtvtknp.supabase.co";
+  const SUPABASE_KEY = "ここにあなたのsb_publishable_から始まるキーを貼り付け";
 </script>
   <header class="bg-indigo-600 dark:bg-indigo-900 text-white p-4 shadow sticky top-0 z-20">
     <div class="max-w-5xl mx-auto flex justify-between items-center">
@@ -202,3 +202,8 @@
       const rows = ev.target.result.split('\n').slice(1).filter(l => l.trim()).map(l => { const c = l.split(',').map(s => s.replace(/^"|"$/g, '')); return { user_id: currentUser.id, date: c[0], type: c[1], amount: parseInt(c[2]), category: c[3], payment_method: c[4], tag: c[5], memo: c[6] }; });
       await sb.from('transactions').insert(rows); alert(rows.length + '件読み込みました'); fetchTransactions();
     };
+    r.readAsText(f);
+  }
+</script>
+</body>
+</html>
